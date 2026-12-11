@@ -14,6 +14,10 @@ Most agent frameworks keep unfinished task objectives inside an ever-growing con
 
 Yimao resolves these failures through a three-tier decoupled architecture—**Persistent Goal Control Plane + Provenance-Backed Context Ledger + Non-Imperative Long-Term Memory**—enforced by runtime code rather than prompt conventions alone.
 
+![Context-Bound Agent vs. Yimao Goal-Anchored Autonomy](assets/goal-anchored-comparison.svg)
+
+*Figure 1: Contrast between (a) a context-bound agent whose root objective $U^*$ gets buried during a 200+ turn prerequisite detour, and (b) Yimao's goal-anchored autonomy, where an isolated Persistent Goal Control Plane suspends `g1`, executes prerequisite `g2` in isolation, auto-resumes via `resume_goal_id`, and closes $U^*$ strictly from verified environment receipts.*
+
 ---
 
 ## 2. Comparison with Existing Long-Horizon Frameworks
@@ -33,9 +37,15 @@ Yimao resolves these failures through a three-tier decoupled architecture—**Pe
 
 ---
 
-## 3. Core Mechanisms
+## 3. Three-Tier Permission-Governed Architecture
 
-### 3.1 Goal System (Goal Control Plane + Action Execution Layer)
+Yimao separates runtime authority into three strict tiers so that execution noise and historical priors can never corrupt top-level task state:
+
+![Yimao Three-Tier Permission-Governed Control Stack](assets/architecture-stack.svg)
+
+*Figure 2: Yimao's three-tier permission-governed control stack separating **Write Authority** (Tier 1), **Verified State** (Tier 2), and **Read / Propose** (Tier 3A & 3B).*
+
+### 3.1 Tier 1 · Persistent Goal Control Plane *(Write Authority)*
 
 The control state maintains a persistent goal tree, active focus leaf, dispatch/handoff checkpoints, requirement coverage table, and evidence-backed handoff reports. Every state mutation is gated by runtime legality checks:
 
@@ -44,17 +54,18 @@ The control state maintains a persistent goal tree, active focus leaf, dispatch/
 - **Layered Independent Acceptance & Dual-Stage Verification (R3)**: Completing all child nodes does not automatically mark a parent goal accepted; parent and root goals undergo independent acceptance. State commits require matching **SHA-256 state fingerprints** (preventing stale approvals from being replayed) and pass both **structural citation verification ($G_{\text{struct}}$)** and **independent semantic verification ($G_{\text{sem}}$)**—where $G_{\text{sem}}$ inspects only the original objective and persisted raw receipts, isolated from conversation history and optimistic summaries.
 - **Programmatic Fast Paths**: Adjacent uniquely-ordered leaves advance via **direct cross-goal transition** (skipping redundant Goal calls), while homogeneous repetitive actions run via **bounded in-goal batching** (stopping immediately on error) to amortize control overhead.
 
-### 3.2 Context Governance (Evidence Archive + Task Ledger + 4-Priority View Compiler)
+### 3.2 Tier 2 · Task Ledger & Deterministic Focus Compiler *(Verified State)*
 
 - **Raw Archival & Provenance-Backed Ledger**: All raw tool outputs are archived on disk. The append-only task ledger separates user requirements, verified facts (requiring step-number receipt citations; uncited entries are downgraded to unverified), open questions, and failures.
 - **4-Tier Priority View Compilation**: Before each Goal or Action LLM call, a deterministic compiler packs the prompt within role token budgets in strict priority order:
   $$\Pi_1\text{ (Immutable Root Goal }U^*\text{)} > \Pi_2\text{ (Ancestor Path \& Return Stack)} > \Pi_3\text{ (Active Subgoal Card \& Acceptance Criteria)} > \Pi_4\text{ (Relevant Ledger Facts \& Memory Priors)}$$
   Budget overflows truncate only tail items in $\Pi_4$; older turns degrade into step-indexed archive pointers rather than being discarded silently.
 
-### 3.3 Long-Term World Memory (`WorldMemory`)
+### 3.3 Tier 3 · Action Execution & Non-Imperative Long-Term Memory *(Read / Propose)*
 
-- Maintains scope-isolated SQLite databases and append-only change logs (`.changes.jsonl`) per environment, separating verified world facts from distilled subgoal procedures while excluding ephemeral per-run character state.
-- Memory is injected strictly as **precondition-annotated read-only reference** and can never directly edit the goal tree. When live receipts contradict a retrieved prior, the runtime automatically **narrows its applicability condition** or **records a counterexample and demotes its rank**, preventing cross-run exploration lock-in.
+- **Tier 3A · Local Execution Layer (`Action`)**: Executes tools and code strictly within the active focus leaf $f_t$, returning structured handoff reports and environment receipts to Tier 2. Guarded direct cross-goal advance and bounded in-goal batching (stop-on-error) minimize redundant LLM calls.
+- **Tier 3B · Non-Imperative Memory (`WorldMemory`)**: Maintains scope-isolated SQLite databases and append-only change logs (`.changes.jsonl`) per environment, storing **World Facts**, **Atomic Procedures**, and **Failure Counterexamples / Bottlenecks** while excluding ephemeral per-run character state.
+- Memory is injected strictly as **condition-scoped read-only candidate briefs** and can never rewrite $U^*$ or mutate the goal tree $T_t$. When live receipts contradict a retrieved prior, the runtime automatically **narrows its applicability condition** or **records a counterexample and demotes its rank**, preventing cross-run exploration lock-in.
 
 ### 3.4 Hybrid Runtime Architecture
 

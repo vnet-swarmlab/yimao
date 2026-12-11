@@ -14,38 +14,40 @@ Yimao is an autonomous agent runtime designed for multi-step, prerequisite-heavy
 
 ---
 
-## Architecture
+## Why Goal-Anchored Autonomy?
 
-Yimao organizes execution into a three-tier governance stack backed by a hybrid **Rust native host (`sn-agent-host`) + Python runtime (`sn-agent`)**:
+Traditional context-bound agents keep unfinished goals inside a single growing conversation log. Once a missing prerequisite triggers a 200+ turn side branch (retries, tool noise, intermediate purchases), the root objective $U^*$ is pushed out of attention—leading to goal drift, lost detours, or premature false completion.
 
-```mermaid
-flowchart TB
-    U["Immutable Root Goal U* (User Anchor)"] --> T1
-    subgraph T1["Tier 1 · Persistent Goal Control Plane (Goal)"]
-        G["Persistent Goal Tree T_t · Root Lock (R1) · Acyclic Prerequisite Suspension & Resume (R2) · Dual-Stage Verification (R3)"]
-    end
-    subgraph T2["Tier 2 · Task Ledger & Deterministic Focus Compiler"]
-        L["Raw Evidence Archive · Provenance-Backed Ledger · 4-Priority Focus View Compiler"]
-    end
-    subgraph T3A["Tier 3A · Local Execution Layer (Action)"]
-        A["Tools / Code Execution / Direct Cross-Goal Advance / Bounded Batching"]
-    end
-    subgraph T3B["Tier 3B · Non-Imperative Long-Term Memory (WorldMemory)"]
-        M["Scope-Isolated SQLite Store · Read-Only Reference · Counterexample Scope Narrowing & Demotion"]
-    end
-    T1 <--> T2
-    T2 <--> T3A
-    T3B -. "Read-only reference (cannot mutate Goal Tree)" .-> T2
-```
+Yimao isolates the **Persistent Goal Control Plane** from raw interaction logs and enforces three runtime guarantees (**R1–R3**):
 
-| Core Module | Problems Addressed | Key Mechanisms |
-| --- | --- | --- |
-| **Goal System** | Goal drift, detour loss, false completion | Standalone persistent goal tree, immutable root-goal lock (R1), acyclic multi-prerequisite suspension & automatic resume (R2), SHA-256 state-fingerprint checks + structural & independent semantic dual-stage verification (R3), direct advance & bounded batching |
-| **Context Governance** | Context drowning, state inconsistency | Full archival of raw tool receipts, append-only provenance-backed task ledger, 4-tier priority view compilation within token budget (Root Goal > Ancestor Path > Active Subgoal Card > Relevant Facts/Experience) |
-| **Long-Term Memory** | Repeated exploration, stale-prior misleading | Scope-isolated SQLite database & append-only change log storing verified world facts and subgoal procedures; injected strictly as read-only reference and automatically narrowed or demoted upon contradicting receipts |
-| **Hybrid Runtime** | Long-horizon stability & crash recovery | Rust host supervises child processes, PTY sessions, append-only `events.jsonl`, step/token accounting, and crash-checkpoint recovery; Python handles goal scheduling, verification, memory, and tool/MCP extensions |
+![Context-Bound Agent vs. Yimao Goal-Anchored Autonomy](docs/assets/goal-anchored-comparison.svg)
 
-For full architectural details, framework comparisons, and all 12 benchmark & ablation studies, see [Technical Architecture & Evaluation Overview](docs/technical-overview.md).
+---
+
+## Architecture: Three-Tier Permission-Governed Control Stack
+
+Yimao enforces strict **permission separation** across three governance tiers—**Write Authority**, **Verified State**, and **Read / Propose**—running on a hybrid **Rust supervision host (`sn-agent-host`) + Python runtime (`sn-agent`)**:
+
+![Yimao Three-Tier Permission-Governed Control Stack](docs/assets/architecture-stack.svg)
+
+### Tier 1 · Persistent Goal Control Plane *(Write Authority)*
+Sole owner of goal state mutations—no execution branch or memory entry can write to the goal tree directly.
+- **Persistent Goal Tree ($T_t$)**: Maintains the immutable root goal $U^*$, active focus leaf $f_t$, suspended goals $g$ (`blocked`), and prerequisite branches $p$ linked via explicit return pointers (`resume_goal_id`).
+- **Runtime Guards (Properties 1–3)**: Enforces (1) **Root Lock** forbidding edits or retirement of $U^*$, (2) **Multi-Prerequisite Gate** guaranteeing acyclic return paths and automatic resume only when all attached prerequisites clear, and (3) **SHA-256 Scope Fingerprints** invalidating stale approvals whenever receipts or tree state change.
+- **Layered Independent Verification (R3)**: Concrete leaf verification, independent phase-parent review, and final root-goal closure—combining structural receipt-citation checks ($G_{\text{struct}}$) with an independent semantic verifier ($G_{\text{sem}}$) that reads only $U^*$ and raw receipts.
+
+### Tier 2 · Task Ledger & Deterministic Focus Compiler *(Verified State)*
+Bridges the control plane and execution layer with traceable evidence and bounded context compilation.
+- **Evidence Archive**: Persists all raw tool receipts and append-only runtime logs on disk for full auditability and replay.
+- **Working Task Ledger ($L_t$)**: Append-only structured state with role-gated writes; only facts backed by step-number receipt citations enter as verified (uncited claims downgrade automatically to unverified).
+- **Deterministic Focus Compiler ($\text{Compile}_a$)**: Packs `[Root Anchor U* | Ledger Facts | Focus Card]` within each role's token budget in strict 4-tier priority order, preventing long histories from crowding out the active goal.
+
+### Tier 3 · Local Execution & Non-Imperative Memory *(Read / Propose)*
+- **Tier 3A · Local Execution Layer (`Action`)**: Interacts with open environments and tools within the dispatched focus leaf and returns evidence-backed handoff reports. Two programmatic fast paths—**Guarded Cross-Goal Direct Advance** and **Bounded In-Goal Batching** (stop-on-error)—amortize control overhead over long runs.
+- **Tier 3B · Non-Imperative Memory (`WorldMemory`)**: Scope-isolated SQLite stores and append-only change logs holding **World Facts**, **Atomic Procedures**, and **Failure Counterexamples**. Memory is strictly **read-only reference**: it cannot rewrite $U^*$ or mutate $T_t$, and contradicting receipts automatically narrow preconditions or demote stale priors.
+- **Hybrid Runtime**: The Rust host (`sn-agent-host`) supervises child processes, PTY sessions, append-only `events.jsonl`, step/token accounting, and `SIGKILL` crash recovery; Python (`sn-agent`) runs goal scheduling, verification, ledger compilation, memory, and tool/MCP adapters.
+
+For formal invariants, framework comparisons, and all 12 benchmark & ablation studies, see [Technical Architecture & Evaluation Overview](docs/technical-overview.md).
 
 ---
 
