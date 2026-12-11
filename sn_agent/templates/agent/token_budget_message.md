@@ -1,0 +1,1 @@
+I stopped because this run reached its token budget ({{ used_tokens }} / {{ max_total_tokens }} tokens) before the task was complete. The work so far is preserved in the run directory; raising `agents.budget.maxTotalTokens` or resuming the session will continue from the current state.

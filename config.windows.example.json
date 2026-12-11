@@ -1,0 +1,85 @@
+{
+  "agents": {
+    "defaults": {
+      "model": "gpt-4o",
+      "provider": "openai",
+      "workspace": "./workspace",
+      "dataDir": "./data",
+      "timezone": "Asia/Shanghai",
+      "contextWindowTokens": 65536,
+      "contextBlockLimit": null,
+      "maxTokens": 8192,
+      "temperature": 0.5,
+      "maxToolIterations": 200,
+      "maxToolResultChars": 6000,
+      "reasoningEffort": null,
+      "goalObserverEnabled": true
+    },
+    "goal": {
+      "llm": {
+        "model": null,
+        "provider": null,
+        "apiBase": null,
+        "apiKey": null,
+        "extraBody": null
+      }
+    }
+  },
+  "providers": {
+    "openai": {
+      "apiKey": "sk-your-openai-api-key",
+      "apiBase": "https://api.openai.com/v1"
+    },
+    "anthropic": {
+      "apiKey": "",
+      "apiBase": "https://api.anthropic.com"
+    },
+    "deepseek": {
+      "apiKey": "",
+      "apiBase": "https://api.deepseek.com/v1"
+    },
+    "custom": {
+      "apiKey": "",
+      "apiBase": "https://your-openai-compatible-endpoint/v1",
+      "extraBody": null
+    }
+  },
+  "tools": {
+    "restrictToWorkspace": true,
+    "allowedDirs": [],
+    "exec": {
+      "enable": true,
+      "timeout": 120,
+      "sandbox": "",
+      "pathAppend": "",
+      "allowedEnvKeys": []
+    },
+    "python": {
+      "enable": true,
+      "mcpCodeMode": false
+    },
+    "web": {
+      "enable": false,
+      "proxy": null
+    },
+    "mcpServers": {}
+  },
+  "evolution": {
+    "enable": false,
+    "sentinel": {
+      "enable": false
+    },
+    "autoCycle": {
+      "enable": false
+    }
+  },
+  "worldMemory": {
+    "enabled": true,
+    "root": ".world-memory"
+  },
+  "logging": {
+    "llmTrace": {
+      "enabled": false
+    }
+  }
+}

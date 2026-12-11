@@ -1,0 +1,159 @@
+# Project-specific
+.worktrees/
+.assets
+.docs
+.env
+.web
+.orion
+
+
+# Python bytecode & caches
+*.pyc
+*.pyo
+*.pyd
+*.pyw
+*.pyz
+__pycache__/
+*.egg-info/
+*.egg
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.pytype/
+.dmypy.json
+dmypy.json
+.tox/
+.nox/
+.hypothesis/
+
+
+# Build & packagin
+
+outputs/*
+dist/
+games/*/*
+games/*
+scripts/*
+!scripts/context_governance_preflight.py
+!scripts/context_governance_replay.py
+!scripts/context_layout_replay.py
+.eggs/
+build/
+*.manifest
+*.spec
+pip-wheel-metadata/
+share/python-wheels/
+
+# Test & coverage
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+*.cover
+
+# Lock files (project policy)
+poetry.lock
+uv.lock
+
+# Jupyter
+.ipynb_checkpoints/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Linux
+.directory
+
+# Editors & IDEs (local workspace / user settings)
+.vscode/
+.cursor/
+.idea/
+.fleet/
+*.code-workspace
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+*~
+nano.*.save
+
+# Environment & secrets (keep examples tracked if needed)
+.env.*
+!.env.example
+
+# Logs & temp
+*.log
+logs/*
+!logs/.gitkeep
+tmp/
+temp/
+*.tmp
+data_20260728/*
+
+# sn_agent 运行时产物(由 agent 运行生成，不应入库)
+/config.json
+/llm_io/
+/media/
+sessions/
+.sn_agent/
+comic_drama/
+/skills/
+/data/
+/data--1/
+/logs/
+/logs--1/
+/benchmarks/
+/research_data/
+/.pi-memory/
+/.pi-memory-audit/
+/.task-memory/
+/.world-memory/
+/experiments/
+/output/
+/:memory:.ses
+artifacts/
+# 本地虚拟环境
+/yimao/
+sn_agent/workspace/*
+*.txt
+data_bak.zip
+# 运行期进程号文件（曾误提交 p410_hunt.pid）
+*.pid
+
+#记忆测评
+/external/
+
+# Experiment reports live outside the repo (code only)
+report/
+
+# Learning-curve experiment tooling (chains, starter, monitor): local only, not framework code
+docs/evaluation/learning_*
+.memory/
+.memory-store/
+
+# Local experiment notes, backups, and demo exports
+/.memory/*.backup.md
+/.memory/isolated-*.md
+/.memory/tianjin-experiment-*.md
+/.memory/trajectory-inventory-*.md
+/tianjin_*.mp4
+/tianjin_process_archive/
+
+# Local paper archives, validation reports, and generated research cache
+/paper/*.zip
+/paper/*.tar.gz
+/paper/overleaf-backup-*/
+/paper/yimao/*-validation.json
+/paper/yimao/research/*.json
+/paper/yimao/research/arxiv-probe.html
+/paper/yimao/research/expanded.tex
+benchmark_archive_20261207/*

@@ -1,0 +1,40 @@
+# root harness manifest（设计文档 4.5 / DEHO 第5章）
+# Phase 0：只填实底字段；decision_prompt_rules / decision_prompt_recipes /
+# goal_policy（C-3）等版本化资产字段待 Phase 1+ 补充。
+
+harness_id: root
+version: 0.2.0
+
+# 决策 system prompt（DECISION_SYSTEM_BASE）
+system_prompt: prompts/system.md
+
+# 在线行动循环可用工具（与 sn_agent/tools/implementations 对应）
+tools:
+  - read_file
+  - write_file
+  - edit_file
+  - list_dir
+  - grep
+  - glob
+  - exec
+  - web_search
+  - web_fetch
+  - task_plan
+  - notebook_edit
+
+# 内置技能（sn_agent/skills/active）
+skills:
+  - execution
+  - clawhub
+  - cron
+  - github
+  - memory
+  - my
+  - skill-creator
+  - summarize
+  - tmux
+  - weather
+
+# 版本可比性锚点：任一变更触发全量 re-validation（设计文档 C-4）
+base_model: null
+judge_version: null

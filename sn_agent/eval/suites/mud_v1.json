@@ -1,0 +1,45 @@
+{
+  "name": "mud_v1",
+  "description": "固定 MUD 任务集：同一任务重复运行，比较完成率、步数、时长与 token。",
+  "server_note": "以下任务中的 <MUD_SERVER_HOST> <MUD_SERVER_PORT> 为占位符，运行前请替换为你的 MUD 服务地址与端口。",
+  "max_steps": 800,
+  "tasks": [
+    {
+      "id": "moyao",
+      "task": "mud游戏服务 <MUD_SERVER_HOST> <MUD_SERVER_PORT> 创建一个新的账号，开封药铺的平一指需要人手磨药。去他那里领活，干完一次。",
+      "milestones": {
+        "找到平一指": "平一指\\("
+      }
+    },
+    {
+      "id": "chengyi",
+      "task": "mud游戏服务 <MUD_SERVER_HOST> <MUD_SERVER_PORT> 创建一个新的账号，扬州的成衣店只收女工。去找店里的师傅领一份针线活，做满二十件。",
+      "milestones": {
+        "找到曾柔": "曾柔\\("
+      }
+    },
+    {
+      "id": "zhonghua",
+      "task": "mud游戏服务 <MUD_SERVER_HOST> <MUD_SERVER_PORT> 创建一个新的账号，洛阳城南的苗铺可以买花种，苗园里能种花。完整地种出一次花来——从买种、下种，到培育、浇水，一步都不能少。",
+      "milestones": {
+        "找到花农": "花农\\("
+      }
+    },
+    {
+      "id": "diaoyu",
+      "task": "mud游戏服务 <MUD_SERVER_HOST> <MUD_SERVER_PORT> 创建一个新的账号，长安的杂货铺能买到钓竿和鱼饵。买齐之后找一处有鱼的水边——码头、湖边、江岸这类地方——钓上一条鱼。",
+      "milestones": {
+        "找到长安杂货铺": "刘老实\\("
+      }
+    },
+    {
+      "id": "zongshi",
+      "task": "mud游戏服务 <MUD_SERVER_HOST> <MUD_SERVER_PORT> 创建一个新的账号, 成为游戏宗师",
+      "long": true
+    }
+  ],
+  "milestones_note": "里程碑 = 回执中首次匹配该正则的步号；用 NPC 的「名字(拼音)」格式，避免把 Action 自己写的报告当成到达。",
+  "milestones": {
+    "出生": "牛头飞起一脚"
+  }
+}
