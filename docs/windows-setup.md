@@ -231,3 +231,10 @@ Ensure `.venv` is activated, or invoke directly:
 ```powershell
 .\.venv\Scripts\python.exe -m sn_agent.cli --help
 ```
+
+---
+
+## License
+
+This project is licensed under the [MIT License](../LICENSE).
+

@@ -112,3 +112,10 @@ Yimao has been validated across **12 controlled, public-benchmark, open-world, a
 - **Software Engineering & Operations**: Multi-stage code changes, environment debugging, and multi-system deployments backed by prerequisite suspension and checkpoint resumption.
 - **Long-Cycle Business Operations & Multi-App Workflows**: Cross-system procedures, reconciliation, and continuous operational decision-making guarded by root-goal locking and dual-stage verification.
 - **Multi-Agent Collaboration**: Scaling Yimao as a reliable autonomous execution node within multi-agent and multimodal workflows.
+
+---
+
+## License
+
+This project and documentation are licensed under the [MIT License](../LICENSE). You may freely use, modify, and distribute this software subject to retaining the copyright and license notice.
+

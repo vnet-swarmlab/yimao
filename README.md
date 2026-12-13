@@ -2,7 +2,7 @@
 
 **A Goal-Controlled Agent System for Long-Horizon Open-Ended Tasks** (CLI entry point: `sn-agent`)
 
-[![License: LGPL v3](https://img.shields.io/badge/License-LGPL_v3-blue.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg)](pyproject.toml)
 [![Rust 1.82+](https://img.shields.io/badge/Rust-1.82%2B-DEA584.svg)](rust/Cargo.toml)
 
@@ -176,7 +176,7 @@ cargo test --manifest-path rust/Cargo.toml
 ├── tests/                    # Unit and integration tests
 ├── config.windows.example.json
 ├── pyproject.toml
-└── LICENSE                   # GNU LGPL v3.0
+└── LICENSE                   # MIT License
 ```
 
 ---
@@ -191,4 +191,6 @@ cargo test --manifest-path rust/Cargo.toml
 
 ## License
 
-This project is licensed under the **GNU Lesser General Public License v3.0 (LGPL-3.0)**. See [LICENSE](LICENSE) for details.
+This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for full details.
+
+You are free to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of this software for both academic and commercial purposes, provided that the original copyright notice and license notice are retained in all copies or substantial portions of the software. The software is provided **"as is"**, without warranty of any kind.
