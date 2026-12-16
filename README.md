@@ -1,10 +1,13 @@
 # Yimao
 
-**A Goal-Controlled Agent System for Long-Horizon Open-Ended Tasks** (CLI entry point: `sn-agent`)
+**Goal-Centered Agents for Long-Horizon Tasks in Open Environments** (CLI entry point: `sn-agent`)
 
+[![arXiv](https://img.shields.io/badge/arXiv-2612.19732-b31b1b.svg)](https://arxiv.org/abs/2612.19732)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg)](pyproject.toml)
 [![Rust 1.82+](https://img.shields.io/badge/Rust-1.82%2B-DEA584.svg)](rust/Cargo.toml)
+
+> **Paper**: [*Yimao: Goal-Centered Agents for Long-Horizon Tasks in Open Environments*](https://arxiv.org/abs/2612.19732) ([PDF](https://arxiv.org/pdf/2612.19732)) — Chengshuo Zhai, Haoyun Deng, Liye Feng, Josh Chen, and Jian Liu (VNET Group, Inc., Dec 2026). The paper formalizes Yimao's external dynamic goal tree, two-way Goal–Action control loop, and three-stage state-verified closure, and evaluates the framework across five interactive benchmarks plus controlled Goal-layer ablations.
 
 Yimao is an autonomous agent runtime designed for multi-step, prerequisite-heavy, dynamically evolving long-horizon tasks. By decoupling the **goal control plane**, **context ledger**, and **long-term world memory**, Yimao systematically addresses three common failure modes of LLM agents over long horizons:
 
@@ -47,23 +50,31 @@ Bridges the control plane and execution layer with traceable evidence and bounde
 - **Tier 3B · Non-Imperative Memory (`WorldMemory`)**: Scope-isolated SQLite stores and append-only change logs holding **World Facts**, **Atomic Procedures**, and **Failure Counterexamples**. Memory is strictly **read-only reference**: it cannot rewrite $U^*$ or mutate $T_t$, and contradicting receipts automatically narrow preconditions or demote stale priors.
 - **Hybrid Runtime**: The Rust host (`sn-agent-host`) supervises child processes, PTY sessions, append-only `events.jsonl`, step/token accounting, and `SIGKILL` crash recovery; Python (`sn-agent`) runs goal scheduling, verification, ledger compilation, memory, and tool/MCP adapters.
 
-For formal invariants, framework comparisons, and all 12 benchmark & ablation studies, see [Technical Architecture & Evaluation Overview](docs/technical-overview.md).
+For formal invariants, baseline comparisons, and full experimental tables from the paper, see [Technical Architecture & Evaluation Overview](docs/technical-overview.md).
 
 ---
 
-## Benchmark Highlights
+## Benchmark Results
 
-All comparisons are conducted under identical base models, unified tool interfaces, and official or independent external verifiers:
+We evaluate Yimao across **five interactive benchmarks** spanning multi-app API workflows, real Linux container engineering, procedural long-horizon games, 365-day business simulation, and multi-day live open-world execution. Across all five benchmarks, outcomes are judged strictly by **real environment states or hidden unit tests** under matched backbone LLMs, identical tool interfaces, and zero weight fine-tuning (see [arXiv:2612.19732](https://arxiv.org/abs/2612.19732), Section 4):
 
-| Public Benchmark | Scale / Base Model | Yimao Performance | Comparison Summary |
+| Benchmark | Setup & Backbone | Yimao (Ours) | Comparison vs. Baselines |
 | --- | --- | --- | --- |
-| **AppWorld** | `test_challenge` 417 tasks (139 scenarios) / GLM-5.3-Flash | TGC **90.6%** / SGC **85.6%** | Exceeds official leaderboard reference (84.2%); **+10.1 pp** SGC over IBM CUGA and **+18.0 pp** over ReAct |
-| **Terminal-Bench 2.0** | Full 89 container tasks / Qwen3.8-Flash | **56.18%** pass rate (50/89), **0** non-PASS timeouts | Outperforms Prime (49.44%) and Terminus 2 (25.84%); cuts median task latency by **53.3%** vs. Terminus 2 |
-| **Prosus Vending-Bench** | 30 simulated days × 2 models (12 runs) | **100%** completion across both models (6/6); DeepSeek **€2,462.95** / Qwen **€2,314.76** | **2.48×** Hermes (€994.13) on DeepSeek; **+7.9%** over Hermes on Qwen |
-| **BALROG (Zero-Shot)** | 3 environments, 5 tasks, 45 runs / DeepSeek-V4.1-Flash | **40.77%** macro-average progression | **+5.82 pp** over Prime (34.95%); **4 wins, 1 tie, 0 losses** across the 5 subtasks |
+| **AppWorld** | `test_challenge` 417 tasks (139 scenarios) / GLM-5.3-Flash | TGC **90.6%** / SGC **85.6%** (L2 86.0%, L3 91.8%) | **+10.1 pp** SGC over IBM CUGA (75.5%) and **+18.0 pp** over ReAct (67.6%); TGC→SGC drop is only **5.0 pp** vs. 13.2–15.1 pp for baselines |
+| **Terminal-Bench 2.0** | All 89 containerized Linux tasks / Qwen3.8-Flash-Next | **56.18%** pass rate (**50/89**) | **+6.74 pp** over Prime (44/89, 49.44%) and **+13.48 pp** over Terminus-2 (38/89, 42.70%); uniquely solves **9 tasks** neither baseline completes |
+| **Vending-Bench (v3.0.0)** | 365-day simulation (`seed=1`) / DeepSeek-V4.1-Flash | **€40,544** bank balance, **60.7%** margin, **€1,038** dead inv. | **+27.7%** balance over Single-Agent (€31,749) and **+13.6%** over Two-Agent (€35,693); highest avg. price (**€3.07**) and lowest dead inventory |
+| **BALROG (Zero-Shot)** | 35 episodes (TextWorld & NetHack) / DeepSeek-V4.1-Flash | **35.9%** avg. progress (TextWorld **66.7%**, NetHack **5.2%**) | **+20.5 pp** over Naive (15.4%), **+7.9 pp** over Robust-CoT (28.0%), **+7.6 pp** over Prime (28.3%); only system descending past NetHack DL1 (**5/5** episodes) |
+| **Live Open-World MUD** | 88.9 net active hours (matched model, T=0.8) | **0** human rescues, **135.3k** peak XP (**3.03×** Prime) | Explores **292 vs. 64** locations, **18 vs. 7** skills (up to Lv. 36), **8 vs. 4** earning routes; Prime stalls and requires **10 human rescues** |
 
-- **Zero False Completion & Low Overhead**: **0.0%** false completion rate across 1,800 dynamic-prerequisite workflow runs and 40 biased-report verification cases, saving **21.7%–61.0%** tokens under standard budgets; Goal control plane accounts for only **3.5%** of tokens across a 266.91M-token long-horizon run.
-- **Cross-Run Learning & Exploration**: Reusing long-term memory across 5 runs (without weight updates) cuts elapsed time by **77.4%** and tokens by **71.8%**; in a 119.15-hour open-world comparison, Yimao achieves **2.37×** the XP of Prime under matched faction settings.
+### Goal-Layer Ablation
+
+Removing the Goal layer under identical backbones, tools, and prompts (**Action-Only** vs. **Yimao w/ Goal**) confirms that persistent goal control drives these gains across horizons:
+
+| Variant | AppWorld TGC ↑ | AppWorld SGC ↑ | Vending-Bench 100d (€) ↑ | Vending-Bench 365d (€) ↑ |
+| --- | :---: | :---: | :---: | :---: |
+| w/o Goal (Action-Only) | 74.6% | 54.7% | 6,913 | 21,659 |
+| **Yimao (w/ Goal)** | **90.6%** | **85.6%** | **9,544** | **40,544** |
+| **Gain from Goal** | **+16.0 pp** | **+30.9 pp** | **+38.1%** | **+87.2%** |
 
 ---
 
@@ -183,9 +194,25 @@ cargo test --manifest-path rust/Cargo.toml
 
 ## Documentation
 
-- [Technical Architecture & Evaluation Overview](docs/technical-overview.md) — Three-tier governance mechanisms, framework comparison, and summary of 12 benchmark & ablation experiments
+- [Paper (arXiv:2612.19732)](https://arxiv.org/abs/2612.19732) — *Yimao: Goal-Centered Agents for Long-Horizon Tasks in Open Environments*
+- [Technical Architecture & Evaluation Overview](docs/technical-overview.md) — Three-tier governance mechanisms, baseline comparison, and full experimental results from the paper
 - [Windows Setup & Run Guide](docs/windows-setup.md) — Installation, configuration, OS differences, and troubleshooting on Windows 10/11
 - [Built-in Skills Reference](sn_agent/skills/active/README.md) — Skill catalog discovery and progressive-disclosure loading conventions
+
+---
+
+## Citation
+
+If you find Yimao useful in your research or engineering work, please cite our paper:
+
+```bibtex
+@article{zhai2026yimao,
+  title   = {Yimao: Goal-Centered Agents for Long-Horizon Tasks in Open Environments},
+  author  = {Zhai, Chengshuo and Deng, Haoyun and Feng, Liye and Chen, Josh and Liu, Jian},
+  journal = {arXiv preprint arXiv:2612.19732},
+  year    = {2026}
+}
+```
 
 ---
 

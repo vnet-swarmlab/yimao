@@ -1,18 +1,20 @@
 # Yimao: Technical Architecture & Evaluation Overview
 
-This document summarizes the architecture, runtime invariants, and experimental findings from the *Yimao Goal-Controlled Agent System Technical Report*.
+This document summarizes the architecture, runtime invariants, and experimental findings from our paper:
+
+> **Paper**: [*Yimao: Goal-Centered Agents for Long-Horizon Tasks in Open Environments*](https://arxiv.org/abs/2612.19732) ([PDF](https://arxiv.org/pdf/2612.19732))
+> **Authors**: Chengshuo Zhai, Haoyun Deng, Liye Feng, Josh Chen, Jian Liu (VNET Group, Inc., Beijing, China; `arXiv:2612.19732`, Dec 2026)
 
 ---
 
 ## 1. Problem Statement & Positioning
 
-Most agent frameworks keep unfinished task objectives inside an ever-growing conversation history. As task horizons lengthen and side branches multiply, early objectives get buried under recent error traces and tool outputs, leading to three systematic failure modes:
+Most LLM agent frameworks keep unfinished task objectives inside a single growing conversation history. As task horizons lengthen across hundreds of tool calls, error logs, and detour steps, local execution noise crowds out what remains to be done, leading to two coupled failure modes:
 
-1. **Goal Drift**: forgetting or rewriting the original user objective after prolonged trial-and-error in side branches;
-2. **Detour Loss**: failing to return to the original blocked task once missing prerequisites are resolved;
-3. **False Completion**: reporting task success based on optimistic local summaries rather than verified ground-truth receipts.
+1. **Goal Drift**: forgetting or mutating the user's original objective during prolonged side branches or detours;
+2. **False Completion**: stopping prematurely after completing a side step (or relying on optimistic self-reports) instead of verifying the real target state.
 
-Yimao resolves these failures through a three-tier decoupled architecture—**Persistent Goal Control Plane + Provenance-Backed Context Ledger + Non-Imperative Long-Term Memory**—enforced by runtime code rather than prompt conventions alone.
+Inspired by how the human prefrontal cortex maintains active goals separately from low-level execution, Yimao decouples **persistent goal control** from **isolated local execution** via an external dynamic goal tree, a two-way Goal–Action loop, and independent state-verified closure.
 
 ![Context-Bound Agent vs. Yimao Goal-Anchored Autonomy](assets/goal-anchored-comparison.svg)
 
@@ -20,20 +22,19 @@ Yimao resolves these failures through a three-tier decoupled architecture—**Pe
 
 ---
 
-## 2. Comparison with Existing Long-Horizon Frameworks
+## 2. Architectural Comparison with Evaluated Baselines
 
-| Framework / Method | Standalone Goal State | Acyclic Return Check | State Fingerprint Check | Independent Semantic Verification | Focus-Filtered Context | Falsifiable Memory |
-| --- | :---: | :---: | :---: | :---: | :---: | :---: |
-| ReAct | × | × | × | × | × | × |
-| Reflexion | × | × | × | × | × | ○ |
-| AdaPlanner | ○ | × | × | × | × | × |
-| Plan-and-Act | ○ | × | × | × | ○ | × |
-| GoalAct | ○ | × | × | × | × | × |
-| Voyager / AWM | × | × | × | × | ○ | ○ |
-| Hermes 0.9.0 | ○ | × | × | × | ○ | ○ |
-| **Yimao** | **✓** | **✓** | **✓** | **✓** | **✓** | **✓** |
+Table 1 of [arXiv:2612.19732](https://arxiv.org/abs/2612.19732) compares Yimao against representative single-context, long-horizon harness, and multi-agent baselines across five control dimensions:
 
-> Legend: `✓` enforced by runtime code; `○` prompt convention or free-text approximation only; `×` not present.
+| Method / Framework | External Goal Tree | Feedback Adaptation | Detour Auto-Return | Isolated Local Loop | State-Verified Closure |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| ReAct | × | ○ | × | × | × |
+| Prime | × | ○ | × | ○ | × |
+| LARA MAS | ○ | ○ | × | ○ | × |
+| IBM CUGA | ○ | ✓ | × | ○ | × |
+| **Yimao (Ours)** | **✓** | **✓** | **✓** | **✓** | **✓** |
+
+> Legend: `✓` explicit runtime enforcement; `○` soft prompt-based, list-based, or partial delegation support; `×` absent.
 
 ---
 
@@ -47,75 +48,135 @@ Yimao separates runtime authority into three strict tiers so that execution nois
 
 ### 3.1 Tier 1 · Persistent Goal Control Plane *(Write Authority)*
 
-The control state maintains a persistent goal tree, active focus leaf, dispatch/handoff checkpoints, requirement coverage table, and evidence-backed handoff reports. Every state mutation is gated by runtime legality checks:
-
-- **Root Goal Invariance (R1)**: Only the Goal layer may mutate the goal tree. Unless the user explicitly issues a new directive, runtime guards reject any proposal that edits or retires the root goal $U^*$; obstacles only replace child subgoals or methods.
-- **Multi-Prerequisite Suspension & Acyclic Resume (R2)**: When execution exposes missing prerequisites, the active goal $g$ transitions to `blocked`, prerequisite child nodes $p$ are attached with return pointer `resume_goal_id = g`, and strict depth decrease guarantees acyclic return paths. Goal $g$ automatically resumes only after all attached prerequisites are cleared.
-- **Layered Independent Acceptance & Dual-Stage Verification (R3)**: Completing all child nodes does not automatically mark a parent goal accepted; parent and root goals undergo independent acceptance. State commits require matching **SHA-256 state fingerprints** (preventing stale approvals from being replayed) and pass both **structural citation verification ($G_{\text{struct}}$)** and **independent semantic verification ($G_{\text{sem}}$)**—where $G_{\text{sem}}$ inspects only the original objective and persisted raw receipts, isolated from conversation history and optimistic summaries.
-- **Programmatic Fast Paths**: Adjacent uniquely-ordered leaves advance via **direct cross-goal transition** (skipping redundant Goal calls), while homogeneous repetitive actions run via **bounded in-goal batching** (stopping immediately on error) to amortize control overhead.
+- **Dynamic Persistent Goal Tree ($T_k = (V_k, A_k, \rho_k)$)**: Each node stores a natural-language objective, a concrete success criterion, and a lifecycle state (`open`, `active`, `paused`, `done`, `failed`). The root goal $g_0$ holds the user's original intent $u$ and is **immutable** (R1). From environment feedback, Goal dynamically `refine`s coarse subgoals, `revise`s dead-end routes (under a $\ge 10$-step milestone granularity guardrail), or `branch`es prerequisite detours.
+- **Explicit Auto-Return Links (R2)**: When active goal $g$ encounters a hidden prerequisite $p$, Yimao pauses $g$, attaches $p$, and records an explicit acyclic return pointer $\rho(p) = g$ (`resume_goal_id`). Once every linked prerequisite succeeds, the runtime automatically restores $g$ even after 200+ detour turns. Serializing $T_k$ to disk at every state transition enables crash-safe recovery (**0.39 s** auto-resume).
+- **Three-Stage Independent State-Verified Closure (R3)**:
+  1. **Programmatic Evidence Gate ($\text{Gate}_{\text{prog}}$)**: Zero-LLM-cost deterministic check ensuring handoff reports cite valid tool receipts from the current segment.
+  2. **Goal-Level Criterion Review ($\text{Rev}_{\text{goal}}$)**: Evaluates observed state changes against concrete subgoal and phase criteria, rejecting partial work with quantitative gap feedback and applying a **three-strike circuit breaker** to force a plan switch upon repeated rejections.
+  3. **Write-Blocked Read-Only Root Verification ($\text{Verify}_{\text{RO}}$)**: Before closing the root goal $g_0$, Yimao disables mutating API/shell/game tools and audits every requirement in $u$ directly against live environment state $s_t$.
 
 ### 3.2 Tier 2 · Task Ledger & Deterministic Focus Compiler *(Verified State)*
 
-- **Raw Archival & Provenance-Backed Ledger**: All raw tool outputs are archived on disk. The append-only task ledger separates user requirements, verified facts (requiring step-number receipt citations; uncited entries are downgraded to unverified), open questions, and failures.
-- **4-Tier Priority View Compilation**: Before each Goal or Action LLM call, a deterministic compiler packs the prompt within role token budgets in strict priority order:
-  $$\Pi_1\text{ (Immutable Root Goal }U^*\text{)} > \Pi_2\text{ (Ancestor Path \& Return Stack)} > \Pi_3\text{ (Active Subgoal Card \& Acceptance Criteria)} > \Pi_4\text{ (Relevant Ledger Facts \& Memory Priors)}$$
-  Budget overflows truncate only tail items in $\Pi_4$; older turns degrade into step-indexed archive pointers rather than being discarded silently.
+- **Raw Archival & Provenance-Backed Ledger**: All raw tool receipts are archived on disk; the append-only working ledger tracks verified facts (requiring step-number receipt citations), open questions, and failures.
+- **Bounded Context Compilation**: Before each Goal or Action LLM call, the compiler packs `[Root Anchor U* | Ledger Facts | Focus Card]` within role token budgets in strict priority order, confining noisy retries and raw logs to local execution.
 
-### 3.3 Tier 3 · Action Execution & Non-Imperative Long-Term Memory *(Read / Propose)*
+### 3.3 Tier 3 · Isolated Execution & Non-Imperative Memory *(Read / Propose)*
 
-- **Tier 3A · Local Execution Layer (`Action`)**: Executes tools and code strictly within the active focus leaf $f_t$, returning structured handoff reports and environment receipts to Tier 2. Guarded direct cross-goal advance and bounded in-goal batching (stop-on-error) minimize redundant LLM calls.
-- **Tier 3B · Non-Imperative Memory (`WorldMemory`)**: Maintains scope-isolated SQLite databases and append-only change logs (`.changes.jsonl`) per environment, storing **World Facts**, **Atomic Procedures**, and **Failure Counterexamples / Bottlenecks** while excluding ephemeral per-run character state.
-- Memory is injected strictly as **condition-scoped read-only candidate briefs** and can never rewrite $U^*$ or mutate the goal tree $T_t$. When live receipts contradict a retrieved prior, the runtime automatically **narrows its applicability condition** or **records a counterexample and demotes its rank**, preventing cross-run exploration lock-in.
-
-### 3.4 Hybrid Runtime Architecture
-
-- **Rust Host (`sn-agent-host`)**: Supervises child processes and persistent Python interpreters, maintains PTY sessions, appends `events.jsonl`, tracks step/token budgets, and restores checkpoints after hard kills (`SIGKILL`).
-- **Python Runtime (`sn-agent`)**: Runs goal scheduling, dual-stage verification, task-ledger compilation, `WorldMemory` persistence, and tool/skill/MCP integrations.
+- **Tier 3A · Two-Way Goal–Action Loop & Async Monitor**: Action runs tool steps inside an isolated local context ($h_k^{\text{loc}}$, bounded by $B_{\text{loc}}$) and returns only compact, receipt-backed handoff reports—invoking Goal at meaningful milestones or blockers rather than every tool call. In parallel, a **20-step sliding-window async monitor** applies graded escalation (silent on track → gentle nudge on drift → hard interrupt back to Goal review on loops/stalls).
+- **Tier 3B · Non-Imperative Memory (`WorldMemory`)**: Scope-isolated SQLite stores and append-only change logs preserve verified world facts, atomic procedures, and counterexamples strictly as read-only reference; memory cannot rewrite $U^*$ or mutate $T_k$, and contradicting receipts narrow applicability or demote stale priors.
+- **Hybrid Runtime**: A native Rust host (`sn-agent-host`) supervises processes, PTY sessions, `events.jsonl`, budgets, and crash checkpoints, while Python (`sn-agent`) runs goal scheduling, verification, memory, and tool/MCP adapters.
 
 ---
 
-## 4. Evaluation & Ablation Summary
+## 4. Experimental Evaluation ([arXiv:2612.19732](https://arxiv.org/abs/2612.19732))
 
-Yimao has been validated across **12 controlled, public-benchmark, open-world, and ablation studies**.
+Yimao is evaluated across **five interactive benchmarks**—multi-day live MUD, BALROG, 365-day Vending-Bench, AppWorld, and Terminal-Bench 2.0—plus controlled **Goal-layer ablations**. All comparisons use matched backbone LLMs, identical tool interfaces, zero weight fine-tuning, and strict external state checks or hidden unit tests.
 
-### 4.1 Public Benchmarks
+### 4.1 Multi-Day Open-World MUD (88.9 Net Active Hours)
 
-| Benchmark | Scale & Base Model | Yimao Result | Key Comparison |
-| --- | --- | --- | --- |
-| **AppWorld** | `test_challenge` 417 tasks / 139 scenarios (GLM-5.3-Flash) | TGC **90.6%** / SGC **85.6%** (L3: 91.8% / 87.7%) | **+10.1 pp** SGC vs. IBM CUGA, **+18.0 pp** vs. ReAct, **+24.4 pp** vs. LARA MAS; exceeds leaderboard reference (84.2%) |
-| **Terminal-Bench 2.0** | Full 89 container engineering tasks (Qwen3.8-Flash) | **50/89 (56.18%)**, 0 env errors, 0 non-PASS timeouts | +6 tasks over Prime (44/89, 49.44%; paired unique wins 16 vs. 10); **-53.3%** median latency vs. Terminus 2 (23/89) |
-| **Prosus Vending-Bench v3.0.0** | 30 simulated days × 2 models (12 runs) | **6/6 (100%)** completion; DeepSeek **€2,462.95** / Qwen **€2,314.76** | Hermes completed 3/6 overall; Yimao scored **2.48×** on DeepSeek and **+7.9%** on Qwen |
-| **BALROG (Zero-Shot)** | TextWorld + Crafter + NetHack, 45 runs (DeepSeek-V4.1-Flash) | **40.77%** macro-avg (TextWorld 66.67%, Crafter 50.45%, NetHack 5.19%) | **+5.82 pp** over Prime (34.95%), **4 wins / 1 tie / 0 losses** across 5 subtasks; illegal action rate ≤ 0.68% |
+Matched multi-day comparison against **Prime** (single-context agent with persistent Python shell) under the same model, temperature `0.8`, and start time, covering **88.9 net active hours** after removing shared external pauses and rate-limit windows (Paper Section 4.2, Figure 5):
 
-### 4.2 Controlled Baselines, Open-World Long-Horizon & Cost Accounting
+| Dimension | Yimao (Ours) | Prime | Highlights |
+| --- | :---: | :---: | --- |
+| **Locations Explored** | **292** | 64 | **4.56×** spatial coverage without getting trapped in one loop |
+| **Skills Unlocked** | **18** | 7 | Unlocks advanced Wudang Sword & Wudang Palm up to **Lv. 36** (Prime stays on basic skills) |
+| **Earning Routes Discovered** | **8** | 4 | Uncovers hidden Guofu entry (`join` → confirm → `unride`), completing **632** jobs before moving to book copying (Prime fails entry 4/4 times) |
+| **Travel Modes** | **6** | 5 | Broader traversal strategy across regions |
+| **Unattended Stability (Human Rescues)** | **0** | 10 | Continuous unattended execution; Prime degrades into 16 stale threads, lock conflicts & nav loops |
+| **Cumulative Peak XP** | **135.3k** | 44.7k | **3.03×** higher peak XP via chained high-yield routes |
 
-| Study | Setup & Scale | Key Findings |
-| --- | --- | --- |
-| **Multi-Layer Dynamic-Prerequisite Workflows** | 20 workflows × 5 seeds × 6 methods (1,800 runs, 2 models + tight budget) | **0.0% false completion rate** across all 3 blocks; Qwen standard budget achieves 100.0% GRR, 99.4% DRR, 99.0% ESR at 28.3k tokens/run (**49.9%–61.0%** token reduction vs. baselines); DeepSeek saves **21.7%–44.2%** |
-| **Open-World MUD (119.15h) & Cold-Start Exploration** | 119.15-hour continuous run + 2,300-step clean-memory isolation | Matched-faction XP reaches **106,214** (peak 135,324), **2.37×** Prime (44,742); cold-start covers **6/6** strategy categories with **54.8%** exploratory nodes (Prime: 2/6, 0%) |
-| **Module Cost Breakdown & Cross-Run Memory Reuse** | 25 runs (266.91M tokens) + 5-task closed loop (25 runs) + Z-Machine (250 runs) | Action takes **94.3%**, Goal **3.5%**, Memory **2.2%** of tokens; 5-run memory reuse cuts steps by **67.7%**, tokens by **71.8%**, wall time by **77.4%**; Z-Machine final-5 avg rises **+24.2 pp** (26.0% → 50.3%) |
+### 4.2 BALROG Long-Horizon Zero-Shot Benchmark (35 Episodes)
 
-### 4.3 Key Ablations
+Controlled zero-shot evaluation across **TextWorld** and **NetHack** under the same **DeepSeek-V4.1-Flash** backbone (official normalized progress Mean ± SE, %, and equal-weighted average; Paper Section 4.3, Table 2):
 
-| Ablation | Scale | Key Result |
-| --- | --- | --- |
-| **Goal Tree + Automatic Return Scheduling** | 60 runs (20 perturbed workflows × 3 configs) | Full Yimao achieves **20/20** completion with 0 repeated blocks, reducing LLM requests by **64.9%**, tokens by **68.1%**, and median latency by **76.2%** vs. flat adaptive planning |
-| **Structural + Independent Semantic Verification** | 40 mixed receipts (natural vs. biased reports, 2 models) | Under biased reports, structural checks alone suffer **80.0%** false completion; adding $G_{\text{sem}}$ eliminates false completions to **0.0%** with **100.0%** ESR/DRR across all settings |
-| **Paired Runtime Mechanism Toggles (E1–E4)** | 20 live runs | E1 prerequisite return cuts requests **-59.0%**; E2 crash checkpoints eliminate duplicate commits (**1 → 0**, recovery 5.51s → **0.39s**); E3 direct advance cuts Goal calls **-36.4%**; E4 bounded batching cuts requests **-72.0%** & tokens **-71.4%** |
-| **Goal Control & Falsifiable Memory (6-Arm + Rule Shift)** | Z-Machine 1,500 runs (6 arms × 250) + 24 rule-shift runs | Full Yimao achieves highest final-5 score (6.07%, **+61.9%**), **0.0% lock-in rate** (vs. **80.0%** for unstructured memory concatenation), and **-53.8%** tokens vs. Reflexion; priors cut wasted retries **-85.0%** under rule changes |
-| **End-to-End Goal Ablation (Open World)** | Natural-termination pair (`goal_action` vs. `action_only`) | `goal_action` sustains **20.74h / 1,040 steps** (3.68× duration, 1.87× steps) with **9.7×** XP (peak 10.0×), zero premature self-termination, and only **8.3%** Goal token share |
+| Method | TextWorld ↑ | NetHack ↑ | Avg. ↑ |
+| --- | :---: | :---: | :---: |
+| Naive (Official) | 30.8 ± 8.1 | 0.0 ± 0.0 | 15.4 |
+| Robust-CoT | 56.1 ± 8.9 | 0.0 ± 0.0 | 28.0 |
+| Prime | 56.7 ± 9.2 | 0.0 ± 0.0 | 28.3 |
+| **Yimao (Ours)** | **66.7 ± 8.8** | **5.2 ± 2.7** | **35.9** |
+
+- Yimao outperforms official Naive by **+20.5 pp**, Robust-CoT by **+7.9 pp**, and Prime by **+7.6 pp**.
+- Yimao is the **only** evaluated system to achieve consistent progress on NetHack, descending past Dungeon Level 1 in all **5/5** episodes where Naive, Robust-CoT, and Prime all stall at 0.0%.
+
+### 4.3 Vending-Bench 365-Day Business Simulation (v3.0.0)
+
+Controlled 365-day comparison (`seed=1`, 22 tools covering sourcing, pricing, restocking, customer support, and cash flow) under the same **DeepSeek-V4.1-Flash** backbone (Paper Section 4.3, Table 3):
+
+| Method | Final Balance (€) ↑ | Revenue (€) | Gross Margin ↑ | Dead Inventory (€) ↓ | Avg. Selling Price (€) |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| Single-Agent | 31,749 | 70,274 | 49.3% | 1,596 | 2.53 |
+| Two-Agent | 35,693 | **74,473** | 51.8% | 1,296 | 2.43 |
+| **Yimao (Ours)** | **40,544** | 72,510 | **60.7%** | **1,038** | **3.07** |
+
+- Yimao achieves the highest final bank balance of **€40,544**, surpassing Single-Agent by **+27.7%** and Two-Agent by **+13.6%**.
+- Rather than chasing low-margin volume, Yimao sustains a **60.7%** gross margin at a **€3.07** average selling price and curbs end-of-horizon procurement to leave the lowest terminal dead inventory (**€1,038**).
+
+### 4.4 AppWorld & Terminal-Bench 2.0 (Standard Engineering Benchmarks)
+
+#### AppWorld (`test_challenge`, 417 Tasks / 139 Scenarios, GLM-5.3-Flash)
+
+Evaluated with the official AppWorld evaluator on Task Goal Completion (TGC), stricter Scenario Goal Completion (SGC), and difficulty levels L2 / L3 (Paper Section 4.4, Table 4):
+
+| Method | TGC ↑ | SGC ↑ | L2 ↑ | L3 ↑ |
+| --- | :---: | :---: | :---: | :---: |
+| ReAct | 81.3 | 67.6 | 76.0 | 80.0 |
+| LARA MAS | 76.3 | 61.2 | 71.3 | 75.4 |
+| IBM CUGA | 88.7 | 75.5 | 85.3 | 89.7 |
+| **Yimao (Ours)** | **90.6** | **85.6** | **86.0** | **91.8** |
+
+- Yimao ranks first across every metric, with the widest advantage on strict scenario-level **SGC (85.6%)**: **+10.1 pp** over IBM CUGA and **+18.0 pp** over ReAct.
+- Competing agents drop **13.2–15.1 pp** from TGC to SGC, whereas Yimao drops only **5.0 pp**, confirming it rarely drops side constraints across multi-task scenarios.
+
+#### Terminal-Bench 2.0 (All 89 Containerized Linux Tasks, Qwen3.8-Flash-Next)
+
+Evaluated by hidden unit-test Pass Rate across all 89 containerized coding, debugging, environment setup, and sysadmin tasks (Paper Section 4.4):
+
+| Method | Solved / Total | Pass Rate ↑ | Lead of Yimao |
+| --- | :---: | :---: | :---: |
+| Terminus-2 (Official Baseline) | 38 / 89 | 42.70% | **+13.48 pp** |
+| Prime | 44 / 89 | 49.44% | **+6.74 pp** |
+| **Yimao (Ours)** | **50 / 89** | **56.18%** | — |
+
+- In paired analysis, Yimao uniquely solves **9 tasks** that neither baseline completes, concentrated in multi-stage builds, cryptography, and complex system configuration with long dependency chains.
+
+### 4.5 Ablation Study on the Goal Layer
+
+Comparing **Action-Only (w/o Goal)** directly against **Yimao (w/ Goal)** under identical backbones, tools, and prompts on AppWorld (GLM-5.3-Flash) and Vending-Bench (DeepSeek-V4.1-Flash) (Paper Section 4.5, Table 5):
+
+| Variant | AppWorld TGC ↑ | AppWorld SGC ↑ | Vending 100d (€) ↑ | Vending 365d (€) ↑ |
+| --- | :---: | :---: | :---: | :---: |
+| w/o Goal (Action-Only) | 74.6 | 54.7 | 6,913 | 21,659 |
+| **Yimao (w/ Goal)** | **90.6** | **85.6** | **9,544** | **40,544** |
+| **Gain from Goal** | **+16.0 pp** | **+30.9 pp** | **+38.1%** | **+87.2%** |
+
+- Removing the Goal layer widens the AppWorld TGC→SGC drop from **5.0 pp** to **19.9 pp**.
+- On Vending-Bench, Action-Only stays stuck maintaining only 20 of 72 slots at low prices over 100 days and chases volume at a thin €2.10 average price over 365 days; enabling the Goal layer scales to all 72 slots, maintains €3.07 average price, and lifts 365-day bank balance by **+87.2%**.
 
 ---
 
-## 5. Application Outlook
+## 5. Future Directions
 
-- **Software Engineering & Operations**: Multi-stage code changes, environment debugging, and multi-system deployments backed by prerequisite suspension and checkpoint resumption.
-- **Long-Cycle Business Operations & Multi-App Workflows**: Cross-system procedures, reconciliation, and continuous operational decision-making guarded by root-goal locking and dual-stage verification.
-- **Multi-Agent Collaboration**: Scaling Yimao as a reliable autonomous execution node within multi-agent and multimodal workflows.
+As outlined in Section 5 of the paper, two directions build directly on Yimao's immutable root goal and independent verification:
+
+- **Collective Intelligence**: Sharing persistent goal trees across multiple Yimao agents so a population can partition long-horizon objectives, exchange verified receipts, and coordinate detours without losing the shared root goal.
+- **Recursive Self-Improvement**: Applying the goal-centered loop to the agent's own design—treating self-improvement as an immutable root goal decomposed, executed, and closed under the same state-verified criteria.
+
+---
+
+## Citation
+
+```bibtex
+@article{zhai2026yimao,
+  title   = {Yimao: Goal-Centered Agents for Long-Horizon Tasks in Open Environments},
+  author  = {Zhai, Chengshuo and Deng, Haoyun and Feng, Liye and Chen, Josh and Liu, Jian},
+  journal = {arXiv preprint arXiv:2612.19732},
+  year    = {2026}
+}
+```
 
 ---
 
 ## License
 
 This project and documentation are licensed under the [MIT License](../LICENSE). You may freely use, modify, and distribute this software subject to retaining the copyright and license notice.
-
